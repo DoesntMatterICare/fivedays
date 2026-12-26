@@ -142,3 +142,9 @@ test('an unrelated message: says so, and "None of these" ends it politely', asyn
   assert.match(c.question!.text, /doesn't look like/)
   c = await answer(c, 'none', b); assert.equal(c.question, undefined); assert.match(c.note!, /Paste a bank SMS/); assert.equal(c.plan, undefined)
 })
+test('a report date before the fraud is refused', async () => {
+  const b = fake({ kind: say('bank_reply'), cause: say('customer_negligence'), outcome: say('rejected'), reason: 0.97, compensation: 0.02 })
+  let c = await receive(newCase('2026-12-26'), NO, b)
+  for (const v of ['test', 'yes', 'both', '2026-12-26']) c = await answer(c, v, b)
+  assert.equal(c.question?.id, 'reported_when'); assert.match(c.question!.why!, /before the fraud/); assert.equal(c.plan, undefined)
+})

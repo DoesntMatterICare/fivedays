@@ -51,7 +51,7 @@ export function App() {
   }
   const reset = () => { runId.current++; latest.current = null; setC(null); setThread([]); setBusy(false); setPlaying(false); setTrouble(''); setCaption(''); scrollTo(0, 0) }
 
-  async function play(sample: Sample, brain: Brain, upTo = sample.messages.length, pace = 1500) {
+  async function play(sample: Sample, brain: Brain, upTo = sample.messages.length, pace = 2000) {
     reset()
     const id = runId.current
     setMode({ sample, brain, label: brain === recorded ? 'Recorded run' : 'Live AI' })
@@ -107,7 +107,7 @@ function Start({ onWatch, onBank, onMeena, onPaste }: { onWatch(): void; onBank(
         <h1>The bank said no.<br /><em>Is that the end?</em></h1>
         <p className="lead">If you lost money to fraud, FiveDays checks the bank's reply against RBI's rules and shows what you may still get back.</p>
         <div className="row">
-          <button className="btn main" onClick={onWatch}>Watch Asha's case <small>1 minute</small></button>
+          <button className="btn main" onClick={onWatch}>Watch Asha's case <small>15 seconds</small></button>
           <button className="btn" onClick={onBank}>You be the bank</button>
         </div>
         <p className="quiet">Asha is made up. Her case is set in January 2027, when RBI's new rules begin.</p>

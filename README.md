@@ -73,6 +73,10 @@ We ran made-up messages through the live AI, including Hinglish, second scams an
 
 The full list is in [AI-CHECK.md](AI-CHECK.md). It is a small test that we wrote ourselves. When the AI is less than 60% sure what a message is, the app asks the user.
 
+### Why not just ask a chatbot?
+
+We asked Gemini 3.5 Flash the same 8 money questions, without our rules or web search. It got **3 of 8** right and never mentioned RBI's new compensation. The rules are new, so that is not surprising, and it is why our amounts come from the rules. Newer Gemini models were overloaded and did not finish. Every answer and the limits of this test are in [COMPARISON.md](COMPARISON.md).
+
 ## Official sources
 
 - [RBI Responsible Business Conduct, Third Amendment Directions, 2026](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13543&Mode=0), paragraphs 76K to 76T (commercial banks)

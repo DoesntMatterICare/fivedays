@@ -47,17 +47,23 @@ for (const { model, got } of results) {
 }
 if (!full.length) { console.error('No model answered every question, so nothing was saved.'); process.exit(1) }
 const score = (g: (Got | undefined)[]) => g.filter((x, i) => x!.amount === want[i]).length
+const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 writeFileSync('COMPARISON.md', `# FiveDays and a normal chat model
 
-We asked a normal chat model the same money questions on its own, without our rules and without web search. Only the exact amount counted as right, and we fixed that before running it. Models that did not answer every question are left out.
+We asked a normal chat model the same money questions on its own, without our rules. Only the exact amount counted as right, and we fixed that before running it. Models that did not answer every question are left out.
 
-${full.map((r) => `- **${r.model}: ${score(r.got)} of ${cases.length} right**`).join('\n')}
+${full.map((r) => `## ${r.model}: ${score(r.got)} of ${cases.length} right (${day})
 
-RBI's 2027 rules are new, so a model may not have learned them. That is the point: the amounts have to come from the rules, not from the model's memory. The correct amounts come from our rules file, which matches RBI's three published examples and includes our own reading where the rules are unclear.
+| Case | Correct | Its answer | | What it said |
+|---|---|---|---|---|
+${cases.map((c, i) => `| ${c[0]} | ${rupees(want[i])} | ${rupees(r.got[i]!.amount)} | ${r.got[i]!.amount === want[i] ? '✓' : '✗'} | ${r.got[i]!.why} |`).join('\n')}`).join('\n\n')}
 
-| Case | Correct | ${full.map((r) => r.model).join(' | ')} |
-|---|---|${full.map(() => '---|').join('')}
-${cases.map((c, i) => `| ${c[0]} | ${rupees(want[i])} | ${full.map((r) => `${rupees(r.got[i]!.amount)} ${r.got[i]!.amount === want[i] ? '✓' : '✗'}`).join(' | ')} |`).join('\n')}
+## How to read this
+
+- RBI's 2027 rules are new, so a model may not have learned them. That is why FiveDays takes amounts from the rules and not from a model's memory.
+- The model had no web search, and each question was asked once. With search it might do better.
+- Some "wrong" answers count money the police might recover one day. We only count money that is already on hold or that a rule provides for.
+- The correct amounts come from our rules file, which matches RBI's three published examples and includes our own reading where the rules are unclear.
 
 Run it with \`npm run compare\`.
 `)
