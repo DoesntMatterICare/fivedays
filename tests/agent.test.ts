@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { answer, beforeReply, moveTo, newCase, receive, type Brain, type Case } from '../src/engine/agent.ts'
 import { findAmounts, findDates, findReference, hidePersonalDetails } from '../src/engine/extract.ts'
+import { inHindi } from '../src/engine/hindi.ts'
 import type { ReadAnswers } from '../api/agent.ts'
 
 const say = (value: string, sure = 0.95) => ({ value, sure })
@@ -106,4 +107,12 @@ test('you be the bank: a new reply replaces the last one', async () => {
   let c = await receive(await ashaBeforeReply(), 'Rs 20,000.00 has been credited back to your account.', fake({ kind: say('bank_reply'), outcome: say('paid') }))
   c = await receive(beforeReply(c), NO, fake({ kind: say('bank_reply'), outcome: say('rejected'), reason: 0.97, compensation: 0.02 }))
   assert.equal(c.closed, undefined); assert.equal(c.plan?.total, 18_200)
+})
+test('Hindi shows the same numbers', async () => {
+  const c = await receive(await ashaBeforeReply(), NO, fake({ kind: say('bank_reply'), outcome: say('rejected'), reason: 0.97, compensation: 0.02 })), hi = inHindi(c, 'reply').join(' ')
+  for (const n of ['₹18,200', '₹8,000', '₹10,200']) assert.ok(hi.includes(n))
+})
+test('an SMS dated in the future is treated as a test, on that date', async () => {
+  const c = await receive(newCase('2026-12-26'), SMS, fake({ kind: say('bank_alert') }))
+  assert.equal(c.facts.today, '2027-01-02'); assert.equal(c.testDate, true)
 })

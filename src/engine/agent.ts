@@ -17,7 +17,7 @@ export type Case = {
   plan?: Plan; planKey?: string; before?: number
   reply?: Reply; checks?: ReplyCheck[]
   heldReady?: number; letters: Letter[]; letterKey?: string
-  question?: Question; warning?: string; note?: string; closed?: boolean
+  question?: Question; testDate?: boolean; warning?: string; note?: string; closed?: boolean
   log: LogEntry[]
 }
 export const newCase = (today: string): Case => ({ facts: { today }, letters: [], log: [] })
@@ -137,6 +137,7 @@ export function understand(c: Case, raw: string, a: ReadAnswers, byUser = false)
   if (a.kind.value === 'bank_alert' || a.kind.value === 'story') {
     if (!f.lost && amount) f.lost = amount
     f.fraudDate ??= findDates(raw)[0]
+    if (f.fraudDate && f.fraudDate > f.today) { f.today = f.fraudDate; c = { ...c, testDate: true } }
     c = { ...c, reference: c.reference ?? findReference(raw), suggestedCause: cause ?? c.suggestedCause }
     if (!f.cause && cause) c = ai(c, `Likely cause: ${CAUSES.find((x) => x.id === cause)!.short}. I'll check with you.`, a.cause.sure)
   } else if (a.kind.value === 'hold_notice') {
@@ -196,7 +197,9 @@ export async function answer(c: Case, value: string, brain: Brain, show: (c: Cas
 
 /** Time passes. If the bank stays silent past its limit, the agent acts by itself. */
 export async function moveTo(c: Case, today: string, brain: Brain, show: (c: Case) => void = () => {}): Promise<Case> {
+  const limit = c.plan?.bankDecisionBy
   c = { ...c, facts: { ...c.facts, today } }
+  if (limit && today > limit && !c.facts.replyOn) c = add(c, 'Code', 'The bank never replied and its time limit has passed. Moving on without waiting.')
   return run(c, brain, show)
 }
 /** Forget the bank's last reply, so a new one can be tried. */

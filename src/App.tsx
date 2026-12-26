@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { answer, beforeReply, KINDS, moveTo, newCase, onNewRules, receive, type Brain, type Case } from './engine/agent.ts'
 import { addDays, type Route } from './engine/rules.ts'
 import { day, money, type Letter } from './engine/letters.ts'
+import { inHindi } from './engine/hindi.ts'
 import { captured, live, recorded, recording } from './brains.ts'
 import { ASHA, BANK_REPLIES, FROM_NAME, MEENA, type From, type Sample } from './samples.ts'
 
@@ -73,7 +74,7 @@ export function App() {
     } catch { /* the screen already shows what to do */ } finally { if (id === runId.current) { setPlaying(false); setCaption('') } }
   }
   const beTheBank = () => play(ASHA, recording ? recorded : live, 3, 250).then(() => { setMode((m) => ({ ...m, brain: live, label: 'Live AI' })) })
-  const paste = (text: string) => { if (!c) setMode({ brain: live, label: 'Live AI' }); send(text, 'you', c?.facts.today ?? todayInIndia(), c ? mode.brain === recorded ? live : mode.brain : live, runId.current).catch(() => {}) }
+  const paste = (text: string) => { if (!c) setMode({ brain: live, label: 'Live AI' }); send(text, 'you', c?.testDate ? c.facts.today : c?.facts.today ?? todayInIndia(), c ? mode.brain === recorded ? live : mode.brain : live, runId.current).catch(() => {}) }
 
   return (
     <>
@@ -140,7 +141,7 @@ function CaseView({ c, thread, mode, busy, playing, caption, trouble, reset, onA
     <main className="wrap case">
       <div className="bar" role="status">
         <span className={`tag ${mode.label === 'Live AI' && !trouble ? 'live' : ''}`}>{trouble ? 'Without AI' : mode.label}</span>
-        {mode.sample?.simulated && <span className="tag sim">Simulated: {day(c.facts.today)}</span>}
+        {(mode.sample?.simulated || c.testDate) && <span className="tag sim">Simulated: {day(c.facts.today)}</span>}
         <span className="cap">{caption || (busy ? 'Working…' : '')}</span>
         {mode.sample && !playing && <button className="link" onClick={() => onRestart(live)}>Run it live</button>}
         <button className="link" onClick={reset}>Start over</button>
@@ -152,6 +153,7 @@ function CaseView({ c, thread, mode, busy, playing, caption, trouble, reset, onA
           {c.closed && <section className="card good"><h2>The bank is paying it back</h2><p>Check that the full {money(c.facts.lost ?? 0)} reaches your account. Keep the reply until it does.{c.facts.held ? ' You don’t need to ask for the money on hold as well.' : ''}</p></section>}
           {c.question && !playing && <Ask c={c} onAnswer={onAnswer} busy={busy} />}
           {c.question && playing && <section className="card ask"><h2>{c.question.text}</h2></section>}
+          {c.plan?.bankIsLate && !c.closed && <section className="card late"><h2>The bank ran out of time</h2><p>It had to decide by {day(c.plan.bankDecisionBy!)}. You can now complain to the RBI Ombudsman, free of charge.</p></section>}
           {c.plan && !c.closed && <Result c={c} />}
           {last && !(c.plan && last.from !== 'bank') && <Message item={last} c={c} busy={busy} sample={Boolean(mode.sample)} />}
           {c.note && <p className="notice">{c.note}</p>}
@@ -203,15 +205,34 @@ function Result({ c }: { c: Case }) {
   const p = c.plan!, lost = c.facts.lost!, n = useCount(p.total), parts = p.routes.filter((r) => r.amount > 0), rejected = c.reply?.outcome === 'rejected'
   const next = p.routes.some((r) => r.status === 'action')
   return (
-    <section className={`result ${rejected ? 'after' : ''}`} aria-live="polite">
+    <section className="result"><div>
       {rejected && <p className="said">The bank said <b>{money(c.facts.recovered ?? 0)}</b></p>}
-      {p.total > 0 ? <><p className="may">{rejected ? c.facts.recovered ? 'You may get up to this much more' : 'You may still get up to' : 'You may get back up to'}</p><p className="big">{money(n)}</p></> : <><p className="may">No route is open yet</p><p className="big small">Keep checking your 1930 complaint</p></>}
+      {p.total > 0 ? <><p className="may">{rejected ? c.facts.recovered ? 'You may get up to this much more' : 'You may still get up to' : 'You may get back up to'}</p><p className="big"><span aria-hidden>{money(n)}</span><span className="sr" role="status">{money(p.total)}</span></p></> : <><p className="may">No route is open yet</p><p className="big small">Keep checking your 1930 complaint</p></>}
       <p className="of">of the {money(lost)} you lost</p>
-      {parts.length > 0 && <>
+      </div>
+      {parts.length > 0 && <div>
         <div className="split" aria-hidden>{parts.map((r) => <i key={r.id} className={r.id} style={{ flexGrow: r.amount }} />)}{p.total < lost && <i className="rest" style={{ flexGrow: lost - p.total }} />}</div>
-        <ul className="parts">{parts.map((r) => <li key={r.id}><i className={r.id} /><b>{money(r.amount)}</b><span>{r.title}<small>{r.decidedBy}</small></span></li>)}</ul></>}
+        <ul className="parts">{parts.map((r) => <li key={r.id}><i className={r.id} /><b>{money(r.amount)}</b><span>{r.title}<small>{r.decidedBy}</small></span></li>)}</ul></div>}
       {next && <p className="due">Report to your bank and call 1930 by <b>{day(p.reportBy!)}</b></p>}
+      <Hindi c={c} />
     </section>
+  )
+}
+
+function Hindi({ c }: { c: Case }) {
+  const [open, setOpen] = useState(false), [voice, setVoice] = useState<SpeechSynthesisVoice>()
+  const lines = inHindi(c, ordered(c)[0]?.id)
+  useEffect(() => {
+    const synth = window.speechSynthesis; if (!synth) return
+    const find = () => setVoice(synth.getVoices().find((v) => v.lang.toLowerCase().startsWith('hi')))
+    find(); synth.addEventListener?.('voiceschanged', find)
+    return () => { synth.cancel(); synth.removeEventListener?.('voiceschanged', find) }
+  }, [])
+  const speak = () => { const u = new SpeechSynthesisUtterance(lines.join(' ')); u.lang = 'hi-IN'; u.voice = voice!; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u) }
+  return (
+    <div className="hindi"><button className="pill" aria-expanded={open} onClick={() => setOpen(!open)} lang="hi">{open ? 'बंद करें' : 'हिंदी में पढ़ें'}</button>
+      {open && voice && <button className="pill" onClick={speak} lang="hi">सुनें</button>}
+      {open && <div lang="hi">{lines.map((l) => <p key={l}>{l}</p>)}</div>}</div>
   )
 }
 
