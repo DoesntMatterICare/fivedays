@@ -2,7 +2,7 @@
 import type { ReadAnswers, Step, Usage } from '../../api/agent.ts'
 import { findAmounts, findComplaintNumber, findDates, findReference, hidePersonalDetails } from './extract.ts'
 import { heldSteps, letterFor, type Letter } from './letters.ts'
-import { checkReply, isReady, makePlan, NEW_RULES_START, reportTiming, type Cause, type Facts, type Plan, type ReplyCheck } from './rules.ts'
+import { addDays, checkReply, isReady, makePlan, NEW_RULES_START, reportTiming, type Cause, type Facts, type Plan, type ReplyCheck } from './rules.ts'
 
 export type Brain = {
   read(text: string, amounts: number[]): Promise<{ answers: ReadAnswers; usage?: Usage }>
@@ -17,12 +17,13 @@ export type Case = {
   plan?: Plan; planKey?: string; before?: number
   reply?: Reply; checks?: ReplyCheck[]
   heldReady?: number; letters: Letter[]; letterKey?: string
-  question?: Question; testDate?: boolean; warning?: string; note?: string; closed?: boolean
+  question?: Question; testDate?: boolean; lastKind?: string; warning?: string; note?: string; closed?: boolean
   log: LogEntry[]
 }
 export const newCase = (today: string): Case => ({ facts: { today }, letters: [], log: [] })
 
 export const SURE = 0.6
+const TEST_DATE = '2027-01-02'
 const yesNo = (p: number): boolean | null => (p >= 0.7 ? true : p <= 0.3 ? false : null)
 const CAUSES: { id: Cause; label: string; short: string; confirm: string }[] = [
   { id: 'customer_negligence', label: 'I shared an OTP, PIN or card details, or let someone in', short: 'you were tricked into sharing a code or details', confirm: 'It sounds like you were tricked into sharing a code or your details. Is that right?' },
@@ -36,7 +37,7 @@ export const KINDS = [
 ]
 const kindName: Record<string, string> = { bank_alert: 'a bank alert', story: 'your own account of what happened', hold_notice: 'a notice that money is on hold', bank_reply: "the bank's reply", scam_offer: 'a possible second scam', other: 'something unclear' }
 const planKey = (f: Facts, reply?: Reply) => JSON.stringify([f, reply?.outcome])
-const add = (c: Case, who: LogEntry['who'], text: string, sure?: number): Case => ({ ...c, log: [...c.log, { who, text, sure }] })
+export const add = (c: Case, who: LogEntry['who'], text: string, sure?: number): Case => ({ ...c, log: [...c.log, { who, text, sure }] })
 
 /** What the agent is allowed to do now. Code sets the limits and the AI picks from what is left. First = safe default. */
 export function allowedSteps(c: Case): Step[] {
@@ -44,7 +45,7 @@ export function allowedSteps(c: Case): Step[] {
   const f = c.facts, out: Step[] = []
   const planStale = isReady(f) && c.planKey !== planKey(f, c.reply)
   if (f.held && c.heldReady !== f.held) out.push('open_held_route')
-  if (c.reply && !c.reply.checked) out.push('check_reply')
+  if (c.reply && !c.reply.checked && f.fraudDate && f.cause && f.bankReportedOn !== undefined) out.push('check_reply')
   if (!f.lost) out.push('ask_amount')
   if (f.lost && !f.fraudDate) out.push('ask_date')
   if (f.lost && !f.cause) out.push('ask_cause')
@@ -64,14 +65,15 @@ function doStep(c: Case, step: Step): Case {
   const f = c.facts
   switch (step) {
     case 'ask_amount': return { ...c, question: { id: 'amount', text: 'How much money was taken?', input: 'amount' } }
-    case 'ask_date': return { ...c, question: { id: 'date', text: 'What date was the money taken?', input: 'date' } }
+    case 'ask_date': return { ...c, question: { id: 'date', text: 'What date was the money taken?', why: 'RBI’s new rules cover fraud from 1 January 2027.', input: 'date', options: [{ id: 'test', label: 'Just testing? Use 2 January 2027' }] } }
     case 'ask_cause': {
       const guess = CAUSES.find((x) => x.id === c.suggestedCause)
       return { ...c, question: guess
         ? { id: 'confirm_cause', text: guess.confirm, why: 'This decides which money you can claim. Please answer honestly.', options: [{ id: 'yes', label: "Yes, that's right" }, { id: 'no', label: 'No, something else' }] }
         : { id: 'cause', text: 'How did this happen?', why: 'This decides which money you can claim. Please answer honestly.', options: CAUSES.map(({ id, label }) => ({ id, label })) } }
     }
-    case 'ask_reported': return { ...c, question: { id: 'reported', text: 'Who have you told so far?', why: 'Both reports matter, and there is a 5-day limit.', options: [{ id: 'both', label: 'My bank and 1930' }, { id: 'bank', label: 'Only my bank' }, { id: 'portal', label: 'Only 1930' }, { id: 'none', label: 'Nobody yet' }] } }
+    case 'ask_reported': if (c.reply) return { ...c, question: { id: 'reported', text: 'Did you report it to 1930 as well?', why: 'Calling 1930 or using cybercrime.gov.in both count.', options: [{ id: 'both', label: 'Yes' }, { id: 'bank', label: 'No, only the bank' }] } }
+      return { ...c, question: { id: 'reported', text: 'Who have you told so far?', why: 'Both reports matter, and there is a 5-day limit.', options: [{ id: 'both', label: 'My bank and 1930' }, { id: 'bank', label: 'Only my bank' }, { id: 'portal', label: 'Only 1930' }, { id: 'none', label: 'Nobody yet' }] } }
     case 'open_held_route': return add({ ...c, heldReady: f.held, letters: [...c.letters.filter((l) => l.id !== 'held'), heldSteps(f, c.complaintNumber)] }, 'Code', 'Opened a second route: the money on hold.')
     case 'check_reply': {
       const checks = checkReply(f, c.reply!)
@@ -131,7 +133,7 @@ export function understand(c: Case, raw: string, a: ReadAnswers, byUser = false)
     return ai({ ...c, pendingText: undefined, warning: 'This looks like a second scam. Official recovery is free. Do not pay, and do not share any OTP or PIN.' }, 'This looks like someone trying to scam you again.', Math.max(a.asksForMoney, a.kind.value === 'scam_offer' ? a.kind.sure : 0))
   if (a.kind.sure < SURE || a.kind.value === 'other')
     return ai({ ...c, question: { id: 'kind', text: "I'm not sure what this message is. Which is it?", why: "I'd rather ask than guess.", options: KINDS } }, `I can't tell what this message is, so I'm asking.`, a.kind.sure)
-  c = ai({ ...c, pendingText: undefined }, `This is ${kindName[a.kind.value]}.`, a.kind.sure)
+  c = ai({ ...c, pendingText: undefined, lastKind: a.kind.value }, `This is ${kindName[a.kind.value]}.`, a.kind.sure)
 
   const cause = a.cause.value !== 'other' && a.cause.sure >= SURE ? (a.cause.value as Cause) : undefined
   if (a.kind.value === 'bank_alert' || a.kind.value === 'story') {
@@ -157,7 +159,9 @@ export function understand(c: Case, raw: string, a: ReadAnswers, byUser = false)
       return { ...c, facts: f, closed: true, reply: { outcome: 'paid', reason: null, compensation: null, checked: true }, checks: undefined }
     }
     if (outcome === 'needs_more') return { ...c, note: 'Send the bank what it asked for, and keep a copy. Nothing in your plan changes yet.' }
-    c = { ...c, reply: { outcome: 'rejected', reason: yesNo(a.reason), compensation: yesNo(a.compensation), checked: false }, checks: undefined }
+    // Someone may paste the rejection first, so take what it already tells us.
+    if (!f.lost && amount) { f.lost = amount; c = add(c, 'Code', `Took the amount, ₹${amount.toLocaleString('en-IN')}, from the bank's reply.`) }
+    c = { ...c, suggestedCause: c.suggestedCause ?? cause, reference: c.reference ?? findReference(raw), reply: { outcome: 'rejected', reason: yesNo(a.reason), compensation: yesNo(a.compensation), checked: false }, checks: undefined }
   }
   return { ...c, facts: f }
 }
@@ -178,7 +182,14 @@ export async function answer(c: Case, value: string, brain: Brain, show: (c: Cas
     case 'confirm_cause': if (value === 'yes') f.cause = c.suggestedCause; c = { ...c, suggestedCause: undefined }; break
     case 'cause': f.cause = value as Cause; break
     case 'amount': f.lost = Number(value.replace(/[^\d.]/g, '')) || undefined; break
-    case 'date': f.fraudDate = value <= f.today ? value : undefined; break
+    case 'date':
+      if (value === 'test') {
+        f.fraudDate = TEST_DATE; f.today = c.reply ? addDays(TEST_DATE, 18) : TEST_DATE
+        if (c.reply) f.replyOn = f.today
+        c = { ...c, testDate: true }
+      } else if (value > f.today) return { ...c, question: { ...q, why: 'That date is in the future. Please check it, or use the test date.' } }
+      else f.fraudDate = value
+      break
     case 'reported': {
       const when = f.today
       f.bankReportedOn = value === 'both' || value === 'bank' ? when : null

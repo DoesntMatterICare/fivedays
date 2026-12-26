@@ -63,11 +63,12 @@ export type Step = keyof typeof STEPS
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-const seen = new Map<string, { n: number; since: number }>()
+const seen = new Map<string, { n: number; since: number; day: number; dayStart: number }>()
 function tooMany(ip: string) {
   const now = Date.now(), hit = seen.get(ip)
-  if (!hit || now - hit.since > 600_000) { if (seen.size > 5_000) seen.clear(); seen.set(ip, { n: 1, since: now }); return false }
-  return ++hit.n > 120
+  if (!hit || now - hit.dayStart > 86_400_000) { if (seen.size > 5_000) seen.clear(); seen.set(ip, { n: 1, since: now, day: 1, dayStart: now }); return false }
+  if (now - hit.since > 600_000) { hit.n = 0; hit.since = now }
+  return ++hit.n > 80 || ++hit.day > 800
 }
 
 type Answer = { type: string; noul?: number; choice?: string; confidence?: number }

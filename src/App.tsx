@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { answer, beforeReply, KINDS, moveTo, newCase, onNewRules, receive, type Brain, type Case } from './engine/agent.ts'
+import { add, answer, beforeReply, KINDS, moveTo, newCase, onNewRules, receive, type Brain, type Case } from './engine/agent.ts'
 import { addDays, type Route } from './engine/rules.ts'
 import { day, money, type Letter } from './engine/letters.ts'
 import { inHindi } from './engine/hindi.ts'
@@ -73,8 +73,8 @@ export function App() {
       }
     } catch { /* the screen already shows what to do */ } finally { if (id === runId.current) { setPlaying(false); setCaption('') } }
   }
-  const beTheBank = () => play(ASHA, recording ? recorded : live, 3, 250).then(() => { setMode((m) => ({ ...m, brain: live, label: 'Live AI' })) })
-  const paste = (text: string) => { if (!c) setMode({ brain: live, label: 'Live AI' }); send(text, 'you', c?.testDate ? c.facts.today : c?.facts.today ?? todayInIndia(), c ? mode.brain === recorded ? live : mode.brain : live, runId.current).catch(() => {}) }
+  const beTheBank = () => play(ASHA, recording ? recorded : live, 3, 250).then(() => { if (recording && latest.current?.plan) put(add(latest.current, 'Code', 'The steps above are a recorded run. Your reply will be read live.')); setMode((m) => ({ ...m, brain: live, label: 'Live AI' })) })
+  const paste = (text: string) => { setMode((m) => (c ? { ...m, brain: live, label: 'Live AI' } : { brain: live, label: 'Live AI' })); send(text, 'you', c?.facts.today ?? todayInIndia(), live, runId.current).catch(() => {}) }
 
   return (
     <>
@@ -133,9 +133,12 @@ function Paste({ onPaste, label, button, disabled, rows = 4 }: { onPaste(t: stri
   )
 }
 
+const KIND_FROM: Record<string, From> = { bank_alert: 'sms', story: 'you', hold_notice: 'hold', bank_reply: 'bank' }
 type CaseProps = { c: Case; thread: Item[]; mode: Mode; busy: boolean; playing: boolean; caption: string; trouble: string; reset(): void; onAnswer(v: string): void; onPaste(t: string): void; onRestart(b: Brain): void; onBank(t: string): void; onSilence(): void }
 function CaseView({ c, thread, mode, busy, playing, caption, trouble, reset, onAnswer, onPaste, onRestart, onBank, onSilence }: CaseProps) {
-  const last = thread.at(-1), asha = mode.sample?.id === 'asha', replied = thread.some((t) => t.from === 'bank')
+  const shown = thread.at(-1), asha = mode.sample?.id === 'asha', replied = thread.some((t) => t.from === 'bank')
+  // A pasted message gets its label from what the AI found it to be.
+  const last = shown && !mode.sample && c.lastKind && !c.pendingText ? { ...shown, from: KIND_FROM[c.lastKind] ?? shown.from } : shown
   const canBeBank = asha && !playing && !busy && Boolean(c.plan) && !c.question
   return (
     <main className="wrap case">
@@ -180,11 +183,11 @@ function Ask({ c, onAnswer, busy }: { c: Case; onAnswer(v: string): void; busy: 
   return (
     <section className="card ask">
       <h2>{q.text}</h2>
-      {q.options?.map((o) => <button key={o.id} className="btn wide" disabled={busy} onClick={() => onAnswer(o.id)}>{o.label}</button>)}
       {q.input && <form onSubmit={(e) => { e.preventDefault(); if (value) onAnswer(value) }}>
         <label className="sr" htmlFor="ans">{q.text}</label>
         <input id="ans" autoFocus type={q.input === 'date' ? 'date' : 'text'} inputMode={q.input === 'amount' ? 'numeric' : undefined} max={c.facts.today} placeholder={q.input === 'amount' ? '₹' : undefined} value={value} onChange={(e) => setValue(e.target.value)} />
         <button className="btn main" disabled={!value}>Continue</button></form>}
+      {q.options?.map((o) => <button key={o.id} className="btn wide" disabled={busy} onClick={() => onAnswer(o.id)}>{o.label}</button>)}
       {q.why && <p className="quiet">{q.why}</p>}
     </section>
   )
