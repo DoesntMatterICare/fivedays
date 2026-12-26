@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { handle } from '../api/agent.ts'
+import api from '../api/agent.ts'
 
 const realFetch = globalThis.fetch, KEY = 'test-key'
 afterEach(() => { globalThis.fetch = realFetch })
@@ -10,7 +10,7 @@ const google = (...replies: { status: number; body: unknown }[]) => {
   calls = []
   globalThis.fetch = (async (url: any, o: any) => { calls.push({ url: String(url), headers: o.headers, body: JSON.parse(o.body) }); const r = replies.shift() ?? { status: 500, body: {} }; return new Response(JSON.stringify(r.body), { status: r.status }) }) as typeof fetch
 }
-const post = (body: unknown, key: string | undefined = KEY) => handle(new Request('http://x/api/agent', { method: 'POST', body: JSON.stringify(body) }), key)
+const post = (body: unknown, key = KEY) => { process.env.GEMINI_API_KEY = key; return api.fetch(new Request('http://x/api/agent', { method: 'POST', body: JSON.stringify(body) })) }
 const good = { status: 200, body: { answers: { kind: { type: 'choice', choice: 'bank_reply', confidence: 0.9 }, reason: { type: 'noul', noul: 0.8 }, amount: { type: 'choice', choice: 'amount_1', confidence: 0.7 }, next: { type: 'choice', choice: 'make_plan', confidence: 0.8 } }, usage: { total_input_tokens: 900 } } }
 
 test('reads a message and maps the chosen amount', async () => {
@@ -35,4 +35,11 @@ test('blocked, missing key and wrong key give clear errors', async () => {
   google({ status: 400, body: { error: { code: 'safety', message: 'blocked' } } }); assert.equal((await post({ op: 'read', text: 'hi' })).status, 422)
   google({ status: 403, body: {} }); assert.deepEqual(await (await post({ op: 'read', text: 'hi' })).json(), { error: 'setup' })
   assert.equal((await post({ op: 'read', text: 'hi' }, '')).status, 503)
+})
+test('an amount the AI did not really pick is left out', async () => {
+  google({ status: 200, body: { answers: { kind: { type: 'choice', choice: 'bank_alert', confidence: 0.9 }, amount: { type: 'choice', choice: 'amount_9', confidence: 0.9 } } } })
+  assert.equal((await (await post({ op: 'read', text: 'hi', amounts: [500, 700] })).json()).answers.amount, undefined)
+})
+test('the server file exports only what Vercel documents', async () => {
+  assert.deepEqual(Object.keys(await import('../api/agent.ts')), ['default']); assert.deepEqual(Object.keys(await import('../api/rule.ts')), ['default'])
 })

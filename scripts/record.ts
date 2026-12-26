@@ -1,13 +1,13 @@
 // Plays both samples with the real AI and saves the answers as the recorded run.
 import { writeFileSync } from 'node:fs'
-import { handle } from '../api/agent.ts'
+import api from '../api/agent.ts'
 import type { Brain } from '../src/engine/agent.ts'
 import { playSample } from '../src/engine/play.ts'
 import { ASHA, MEENA, type Sample } from '../src/samples.ts'
 
 const calls: Record<string, unknown> = {}; let model = ''
 async function call(body: object) {
-  const res = await handle(new Request('http://x', { method: 'POST', body: JSON.stringify(body) })), data = await res.json()
+  const res = await api.fetch(new Request('http://x', { method: 'POST', body: JSON.stringify(body) })), data = await res.json()
   if (!res.ok) throw new Error(JSON.stringify(data))
   model = data.usage.model; calls[JSON.stringify(body)] = data
   return data

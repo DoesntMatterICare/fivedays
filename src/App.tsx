@@ -73,8 +73,13 @@ export function App() {
       }
     } catch { /* the screen already shows what to do */ } finally { if (id === runId.current) { setPlaying(false); setCaption('') } }
   }
-  const beTheBank = () => play(ASHA, recording ? recorded : live, 3, 250).then(() => { if (recording && latest.current?.plan) put(add(latest.current, 'Code', 'The steps above are a recorded run. Your reply will be read live.')); setMode((m) => ({ ...m, brain: live, label: 'Live AI' })) })
-  const paste = (text: string) => { setMode((m) => (c ? { ...m, brain: live, label: 'Live AI' } : { brain: live, label: 'Live AI' })); send(text, 'you', c?.facts.today ?? todayInIndia(), live, runId.current).catch(() => {}) }
+  // From here on the AI is called for real, so the log says where the recording ends.
+  const goLive = (wasRecorded = mode.brain === recorded) => {
+    if (wasRecorded && latest.current) put(add(latest.current, 'Code', 'The steps above are a recorded run. From here the AI is live.'))
+    setMode((m) => ({ ...(latest.current ? m : {}), brain: live, label: 'Live AI' }))
+  }
+  const beTheBank = () => { const done = play(ASHA, recording ? recorded : live, 3, 250), id = runId.current; void done.then(() => { if (id === runId.current) goLive(Boolean(recording)) }) }
+  const paste = (text: string) => { goLive(); send(text, 'you', c?.facts.today ?? todayInIndia(), live, runId.current).catch(() => {}) }
 
   return (
     <>
@@ -83,10 +88,10 @@ export function App() {
         <span className="free">Official recovery is free. We never ask for money, an OTP or a PIN.</span>
       </div></header>
       {!c ? <Start onWatch={() => play(ASHA, recording ? recorded : live)} onBank={beTheBank} onMeena={() => play(MEENA, recording ? recorded : live)} onPaste={paste} />
-        : <CaseView {...{ c, thread, mode, busy, playing, caption, trouble, reset }} onAnswer={(v) => reply(v, mode.brain === recorded && !playing ? live : mode.brain)}
+        : <CaseView {...{ c, thread, mode, busy, playing, caption, trouble, reset }} onAnswer={(v) => { if (!playing) goLive(); reply(v, playing ? mode.brain : live) }}
             onPaste={paste} onRestart={(b) => mode.sample && play(mode.sample, b)}
-            onBank={(text) => { const id = runId.current; setMode((m) => ({ ...m, brain: live, label: 'Live AI' })); send(text, 'bank', '2027-01-20', live, id).catch(() => {}) }}
-            onSilence={async () => { const id = runId.current, now = beforeReply(latest.current!); setThread((t) => t.filter((x) => x.from !== 'bank')); setBusy(true); const n = await moveTo(now, addDays(now.plan!.bankDecisionBy!, 1), live, put); if (id === runId.current) { put(n); setBusy(false) } }} />}
+            onBank={(text) => { const id = runId.current; goLive(); send(text, 'bank', '2027-01-20', live, id).catch(() => {}) }}
+            onSilence={async () => { goLive(); const id = runId.current, now = beforeReply(latest.current!); setThread((t) => t.filter((x) => x.from !== 'bank')); setBusy(true); const n = await moveTo(now, addDays(now.plan!.bankDecisionBy!, 1), live, put); if (id === runId.current) { put(n); setBusy(false) } }} />}
       <footer><div className="wrap">
         <p>FiveDays is a hackathon demo, not legal advice. It is not linked to RBI, any bank or the government. Banks and the police make the final decision.</p>
         <p>Messages are read by Google's Gemini AI. On the free plan, Google may use them to improve its products, so please use made-up messages.</p>
@@ -139,9 +144,12 @@ function CaseView({ c, thread, mode, busy, playing, caption, trouble, reset, onA
   const shown = thread.at(-1), asha = mode.sample?.id === 'asha', replied = thread.some((t) => t.from === 'bank')
   // A pasted message gets its label from what the AI found it to be.
   const last = shown && !mode.sample && c.lastKind && !c.pendingText ? { ...shown, from: KIND_FROM[c.lastKind] ?? shown.from } : shown
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { title.current?.focus({ preventScroll: true }) }, [])
   const canBeBank = asha && !playing && !busy && Boolean(c.plan) && !c.question
   return (
     <main className="wrap case">
+      <h1 className="sr" ref={title} tabIndex={-1}>{mode.sample ? `${mode.sample.name}'s case` : 'Your case'}</h1>
       <div className="bar" role="status">
         <span className={`tag ${mode.label === 'Live AI' && !trouble ? 'live' : ''}`}>{trouble ? 'Without AI' : mode.label}</span>
         {(mode.sample?.simulated || c.testDate) && <span className="tag sim">Simulated: {day(c.facts.today)}</span>}

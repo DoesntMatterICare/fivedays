@@ -1,6 +1,6 @@
 // Runs made-up messages through the real AI and reports every hit and miss.
 import { writeFileSync } from 'node:fs'
-import { handle, type ReadAnswers } from '../api/agent.ts'
+import api, { type ReadAnswers } from '../api/agent.ts'
 import { findAmounts, hidePersonalDetails } from '../src/engine/extract.ts'
 import { ASHA, MEENA } from '../src/samples.ts'
 
@@ -35,7 +35,7 @@ const cases: [string, string, Want][] = [
 let right = 0, tokens = 0; const rows: string[] = []
 const results = []
 for (let i = 0; i < cases.length; i += 4) results.push(...await Promise.all(cases.slice(i, i + 4).map(async ([name, text, want]) => {
-  const res = await handle(new Request('http://x', { method: 'POST', body: JSON.stringify({ op: 'read', text: hidePersonalDetails(text).text, amounts: findAmounts(text) }) }))
+  const res = await api.fetch(new Request('http://x', { method: 'POST', body: JSON.stringify({ op: 'read', text: hidePersonalDetails(text).text, amounts: findAmounts(text) }) }))
   return { name, want, status: res.status, data: await res.json() }
 })))
 for (const { name, want, status, data } of results) {

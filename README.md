@@ -20,11 +20,29 @@ Asha (made up) loses ₹20,000 after sharing an OTP. Her bank rejects the claim.
 2. adds up two routes: ₹8,000 on hold + ₹10,200 compensation = **up to ₹18,200**
 3. writes the reply to the bank
 
-You can also **be the bank**: write any reply, or never reply, and watch the agent change its plan.
+You can also:
+
+- **be the bank**: write any reply, or never reply, and watch the agent change its plan
+- **paste only a rejection**: the agent asks for what is missing (the date, how it happened, whether 1930 was told) and then checks it
+- **read the result in Hindi**, or hear it if your device has a Hindi voice
+- **paste a second scam**, such as "pay a fee to release your money", and get a warning
 
 ## Why it is an agent
 
 After every message it runs a loop: look at the case, choose the next step, do it, look again.
+
+```mermaid
+flowchart LR
+  A[New message] --> B[Code hides personal details]
+  B --> C[AI reads it]
+  C --> D{What is safe to do now?}
+  D -->|Code lists the steps, AI picks one| E[Code does it]
+  E -->|Look again| D
+  E --> F[Ask the user]
+  F -->|Answer| D
+  E --> G[Plan and letter]
+  G -->|Bank says no, or never replies| D
+```
 
 | Part | Who does it |
 |---|---|
@@ -33,13 +51,16 @@ After every message it runs a loop: look at the case, choose the next step, do i
 | Choose the next step from the allowed list | AI (Gemini Decision 2) |
 | Ask the user when the AI is not sure | Code |
 | Every date, amount and rule | Code (`src/engine/rules.ts`) |
-| Letters, filled with confirmed facts only | Code (`src/engine/letters.ts`) |
+| Letters, filled from the messages and the user's answers | Code (`src/engine/letters.ts`) |
+| The Hindi version, from set sentences | Code (`src/engine/hindi.ts`) |
 
 The AI never works out money or dates. The screen shows each decision and how sure the AI was.
 
 ## Tests
 
 `npm test` runs every rule, the full agent loop and the API's safety checks. The compensation maths matches **all three worked examples RBI published** (Illustrations 1 to 3 under paragraph 76T).
+
+"Watch Asha's case" replays real AI answers that we saved, so it works even if the AI is busy. It is labelled "Recorded run", a test checks that it still matches the code, and "Run it live" calls the AI again.
 
 ### Can the AI read real messages?
 

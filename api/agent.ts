@@ -48,7 +48,7 @@ const READ = {
   asksForMoney: { type: 'noul', instructions: 'Does this message ask the reader to pay a fee, or share an OTP or PIN, in order to get lost money back?' },
 } as const
 
-export const STEPS = {
+const STEPS = {
   ask_amount: 'Ask how much money was lost. Best when the amount is missing.',
   ask_cause: 'Ask or confirm how the fraud happened. Best before anything else when the cause is unknown or not confirmed.',
   ask_date: 'Ask when the money was taken. Best when the date is missing.',
@@ -76,7 +76,7 @@ async function decide(key: string, input: string, questions: Record<string, unkn
   for (const [i, model] of [MODELS[0], MODELS[0], MODELS[1]].entries()) {
     if (i === 1) await pause(900)
     try {
-      const res = await fetch(URL_, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ model, input, questions }), signal: AbortSignal.timeout(9_000) })
+      const res = await fetch(URL_, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ model, input, questions }), signal: AbortSignal.timeout(6_000) })
       if (res.ok) {
         const data = (await res.json()) as { answers: Record<string, Answer>; usage?: { total_input_tokens?: number } }
         return { answers: data.answers, usage: { model, tokens: data.usage?.total_input_tokens ?? 0 } }
@@ -91,7 +91,8 @@ async function decide(key: string, input: string, questions: Record<string, unkn
 }
 const choice = (a?: Answer): Choice => ({ value: a?.choice ?? 'other', sure: a?.confidence ?? 0 })
 
-export async function handle(request: Request, key = process.env.GEMINI_API_KEY): Promise<Response> {
+async function handle(request: Request): Promise<Response> {
+  const key = process.env.GEMINI_API_KEY?.trim()
   if (request.method !== 'POST') return json({ error: 'post_only' }, 405)
   if (tooMany(request.headers.get('x-forwarded-for')?.split(',')[0] ?? 'local')) return json({ error: 'busy' }, 429)
   if (!key) return json({ error: 'setup' }, 503)
@@ -112,7 +113,8 @@ export async function handle(request: Request, key = process.env.GEMINI_API_KEY)
     if (typeof result === 'string') return json({ error: result }, result === 'blocked' ? 422 : 503)
     const a = result.answers
     const out: ReadAnswers = { kind: choice(a.kind), cause: choice(a.cause), outcome: choice(a.outcome), reason: a.reason?.noul ?? 0.5, compensation: a.compensation?.noul ?? 0.5, asksForMoney: a.asksForMoney?.noul ?? 0 }
-    if (a.amount) out.amount = { value: String(amounts[Number(a.amount.choice?.split('_')[1])]), sure: a.amount.confidence ?? 0 }
+    const picked = amounts[Number(a.amount?.choice?.split('_')[1])]
+    if (picked !== undefined) out.amount = { value: String(picked), sure: a.amount?.confidence ?? 0 }
     return json({ answers: out, usage: result.usage })
   }
   if (body?.op === 'step') {
@@ -129,4 +131,5 @@ export async function handle(request: Request, key = process.env.GEMINI_API_KEY)
   return json({ error: 'bad_request' }, 400)
 }
 
-export default { fetch: (request: Request) => handle(request) }
+// Vercel calls this. The tests and scripts use the same entry point.
+export default { fetch: handle }
