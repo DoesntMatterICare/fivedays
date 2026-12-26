@@ -4,6 +4,8 @@
 
 Paste a bank SMS, a "money on hold" message or the bank's rejection. The agent reads it, checks it against RBI's rules, and shows what you may still get back, with a letter ready to send.
 
+**Try it: [fivedays-sepia.vercel.app](https://fivedays-sepia.vercel.app)** (free, no login)
+
 Built for the AI Agent Hackathon 2026 by Cosmicraft Labs.
 
 ![Asha's case: the bank said ₹0, and she may still get up to ₹18,200](docs/asha.jpg)
