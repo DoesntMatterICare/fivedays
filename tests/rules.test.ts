@@ -56,3 +56,11 @@ test('reply check: Asha gets two ticks and one flag', () =>
   assert.deepEqual(checkReply({ ...asha, replyOn: '2027-01-20' }, { reason: true, compensation: false }).map((c) => c.ok), [true, true, false]))
 test('reply check: never runs on cases before 2027', () =>
   assert.deepEqual(checkReply({ ...asha, fraudDate: '2026-12-26', replyOn: '2027-01-20' }, { reason: true, compensation: false }), []))
+test('the sum shown to the user matches the amount', () => {
+  const sum = (o: Partial<Facts>) => plan(o).routes.find((r) => r.id === 'compensation')!
+  assert.equal(sum({ held: 8_000 }).sum, '₹20,000 lost − ₹8,000 on hold = ₹12,000. 85% of ₹12,000 = ₹10,200.')
+  assert.equal(sum({ held: 0 }).sum, '85% of ₹20,000 = ₹17,000.')
+  assert.equal(sum({ lost: 50_000, held: 0 }).sum, '85% of ₹50,000 = ₹42,500. The limit is ₹25,000.')
+  assert.equal(sum({ lost: 40_000, held: 0, recovered: 15_000 }).sum, '₹40,000 lost − ₹15,000 returned = ₹25,000. 85% of ₹25,000 = ₹21,250.')
+  const all = sum({ held: 20_000 }); assert.equal(all.amount, 0); assert.equal(all.status, 'closed'); assert.equal(all.sum, undefined)
+})

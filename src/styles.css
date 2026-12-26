@@ -47,3 +47,4 @@ footer { padding-block:28px 40px; color:var(--soft); font-size:1rem } footer .wr
 @media (prefers-reduced-motion:reduce) { * { transition:none!important } }
 .hindi { display:flex; flex-wrap:wrap; gap:10px } .hindi>div { width:100%; display:grid; gap:6px; font-size:1.15rem; line-height:1.6 } .pill { min-height:44px; padding:6px 18px; border-radius:99px; border:2px solid #6a6fae; color:#fff; font-weight:600 } .pill:hover { border-color:var(--gold) }
 .whynot { list-style:none; margin:0; padding:0; display:grid; gap:12px; font-size:1rem; color:#d5d8f2; line-height:1.4 } .whynot b { display:block; color:#fff }
+.sum { margin-top:6px; padding:8px 12px; border-radius:10px; background:var(--gold-soft); font-weight:600; font-variant-numeric:tabular-nums; width:fit-content }

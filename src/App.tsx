@@ -291,7 +291,7 @@ function Routes({ c }: { c: Case }) {
   ].filter(Boolean) as [string, string][]
   return (
     <details className="card why"><summary><b>Why these amounts?</b><small>3 routes, checked against official rules</small></summary>
-      <ul>{p.routes.map((r) => <li key={r.id}><div><b>{r.title}</b><span className={`st ${r.status}`}>{STATUS[r.status]}</span></div><p>{r.why}</p>{r.sources.map((s) => <a key={s.label} href={s.url} target="_blank" rel="noreferrer">{s.label}</a>)}</li>)}</ul>
+      <ul>{p.routes.map((r) => <li key={r.id}><div><b>{r.title}</b><span className={`st ${r.status}`}>{STATUS[r.status]}</span></div><p>{r.why}</p>{r.sum && <p className="sum">{r.sum}</p>}{r.sources.map((s) => <a key={s.label} href={s.url} target="_blank" rel="noreferrer">{s.label}</a>)}</li>)}</ul>
       {dates.length > 0 && <dl>{dates.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{day(v)}</dd></div>)}</dl>}
       {onNewRules(c.facts) && <RuleCheck />}
     </details>

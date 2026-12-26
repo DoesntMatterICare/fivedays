@@ -27,6 +27,8 @@ export type Route = {
   amount: number
   decidedBy: string
   why: string
+  /** How the amount was worked out, shown to the user. */
+  sum?: string
   sources: Source[]
 }
 export type Plan = {
@@ -92,7 +94,7 @@ function reversalRoute(f: Facts, left: number): Route {
 }
 
 function compensationRoute(f: Facts, recovered: number): Route {
-  const base = { id: 'compensation' as const, title: 'RBI small-loss compensation', decidedBy: 'Your bank decides', sources: [rbi('76T')] }
+  let base: Pick<Route, 'title' | 'decidedBy' | 'sources' | 'sum'> & { id: 'compensation' } = { id: 'compensation', title: 'RBI small-loss compensation', decidedBy: 'Your bank decides', sources: [rbi('76T')] }
   const no = (why: string, status: Status = 'closed'): Route => ({ ...base, status, amount: 0, why })
   if (f.fraudDate! < NEW_RULES_START) return no('This only covers fraud from 1 January 2027.')
   if (f.cause === 'willing_payment') return no('You approved this payment yourself, so this may not cover it.', 'unclear')
@@ -104,6 +106,11 @@ function compensationRoute(f: Facts, recovered: number): Route {
   const timing = (d?: string | null) => (d ? reportTiming(f.fraudDate!, d) : reportTiming(f.fraudDate!, f.today) === 'late' ? 'late' : 'missing')
   const both = [timing(f.bankReportedOn), timing(f.portalReportedOn)]
   if (both.includes('late')) return no('Both the bank and 1930 had to be told within 5 days.')
+  if (!amount) return no(paid ? 'It has already been paid.' : 'All of the money is already on hold or returned.')
+  if (!paid) {
+    const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`, net = f.lost! - recovered, full = Math.floor((net * 85) / 100)
+    base = { ...base, sum: `${recovered ? `${inr(f.lost!)} lost − ${inr(recovered)} ${!f.recovered ? 'on hold' : f.recovered === recovered ? 'returned' : 'on hold or returned'} = ${inr(net)}. ` : ''}85% of ${inr(net)} = ${inr(full)}.${full > amount ? ` The limit is ${inr(amount)}.` : ''}` }
+  }
   if (both.includes('missing')) return { ...base, status: 'action', amount, why: 'Report to both your bank and 1930 within 5 days to keep this route.' }
   if (both.includes('borderline')) return { ...base, status: 'borderline', amount, why: 'You reported on day 5. The rule is unclear about whether that counts.' }
   return { ...base, status: 'open', amount, why: 'A mistake like sharing an OTP can still be covered: 85% of what is left, up to ₹25,000.' }
