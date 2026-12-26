@@ -1,0 +1,207 @@
+{
+ "recordedOn": "2026-12-26T08:53:17.975Z",
+ "model": "gemini-decision-2",
+ "calls": {
+  "{\"op\":\"read\",\"text\":\"DemoBank: Rs 20,000.00 debited from account [hidden] on 02-Jan-27 11:42 via IMPS to KYC UPDATE SERVICES. Ref [number hidden]. Not you? Call the number on your card.\",\"amounts\":[20000]}": {
+   "answers": {
+    "kind": {
+     "value": "bank_alert",
+     "sure": 0.9798433330889357
+    },
+    "cause": {
+     "value": "other",
+     "sure": 0.941642487861857
+    },
+    "outcome": {
+     "value": "other",
+     "sure": 0.9768776628713662
+    },
+    "reason": 0.005301805412820572,
+    "compensation": 0.004234691361938298,
+    "asksForMoney": 0.008964000779327968
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 835
+   }
+  },
+  "{\"op\":\"step\",\"state\":{\"amount_known\":true,\"date_known\":true,\"cause\":\"unknown\",\"cause_confirmed\":false,\"reports_known\":false,\"money_on_hold\":false,\"held_request_ready\":false,\"bank_reply\":\"none\",\"bank_reply_checked\":false,\"plan_up_to_date\":false},\"options\":[\"ask_cause\",\"ask_reported\"]}": {
+   "answers": {
+    "value": "ask_cause",
+    "sure": 0.9819941422810909
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 200
+   }
+  },
+  "{\"op\":\"read\",\"text\":\"A man called and said my KYC had expired and my account would be blocked today. I read him the OTP. Then the money was gone.\",\"amounts\":[]}": {
+   "answers": {
+    "kind": {
+     "value": "story",
+     "sure": 0.9805681085168167
+    },
+    "cause": {
+     "value": "customer_negligence",
+     "sure": 0.9822132921919573
+    },
+    "outcome": {
+     "value": "other",
+     "sure": 0.9746059220616616
+    },
+    "reason": 0.05272754484617827,
+    "compensation": 0.004155901911883789,
+    "asksForMoney": 0.010023462296569006
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 805
+   }
+  },
+  "{\"op\":\"read\",\"text\":\"NCRP: Rs 8,000.00 linked to your complaint [number hidden] has been put on hold. Visit the Money Restoration Module to apply.\",\"amounts\":[8000]}": {
+   "answers": {
+    "kind": {
+     "value": "hold_notice",
+     "sure": 0.9391938598967586
+    },
+    "cause": {
+     "value": "other",
+     "sure": 0.9767022702942815
+    },
+    "outcome": {
+     "value": "other",
+     "sure": 0.43866253959829826
+    },
+    "reason": 0.011805800192211544,
+    "compensation": 0.11696480793609292,
+    "asksForMoney": 0.019274453599156163
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 811
+   }
+  },
+  "{\"op\":\"step\",\"state\":{\"amount_known\":true,\"date_known\":true,\"cause\":\"customer_negligence\",\"cause_confirmed\":true,\"reports_known\":true,\"money_on_hold\":true,\"held_request_ready\":false,\"bank_reply\":\"none\",\"bank_reply_checked\":false,\"plan_up_to_date\":false},\"options\":[\"open_held_route\",\"make_plan\"]}": {
+   "answers": {
+    "value": "open_held_route",
+    "sure": 0.8287835122389119
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 201
+   }
+  },
+  "{\"op\":\"read\",\"text\":\"Dear Customer, your complaint regarding Rs 20,000.00 has been examined. As the OTP was shared by you, the transaction is treated as customer negligence and your claim is rejected. The complaint is closed. Regards, DemoBank.\",\"amounts\":[20000]}": {
+   "answers": {
+    "kind": {
+     "value": "bank_reply",
+     "sure": 0.9861434853083804
+    },
+    "cause": {
+     "value": "customer_negligence",
+     "sure": 0.9698840315595177
+    },
+    "outcome": {
+     "value": "rejected",
+     "sure": 0.992561938036109
+    },
+    "reason": 0.9950900671333497,
+    "compensation": 0.012255857241898257,
+    "asksForMoney": 0.006416447090800665
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 828
+   }
+  },
+  "{\"op\":\"step\",\"state\":{\"amount_known\":true,\"date_known\":true,\"cause\":\"customer_negligence\",\"cause_confirmed\":true,\"reports_known\":true,\"money_on_hold\":true,\"held_request_ready\":true,\"bank_reply\":\"rejected\",\"bank_reply_checked\":false,\"plan_up_to_date\":false},\"options\":[\"check_reply\",\"make_plan\"]}": {
+   "answers": {
+    "value": "check_reply",
+    "sure": 0.9746841903157336
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 206
+   }
+  },
+  "{\"op\":\"read\",\"text\":\"DemoBank: Rs 6,500.00 debited from account [hidden] on 26-Dec-26 10:05 via UPI to BEST MOBILE DEALS. Ref [number hidden].\",\"amounts\":[6500]}": {
+   "answers": {
+    "kind": {
+     "value": "bank_alert",
+     "sure": 0.9891348795561203
+    },
+    "cause": {
+     "value": "other",
+     "sure": 0.9365144423107069
+    },
+    "outcome": {
+     "value": "other",
+     "sure": 0.9842212584691036
+    },
+    "reason": 0.004282027699351068,
+    "compensation": 0.003296513122046826,
+    "asksForMoney": 0.004154987628902851
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 824
+   }
+  },
+  "{\"op\":\"read\",\"text\":\"I ordered a phone from an Instagram shop. They blocked me after I paid. I reported it to 1930.\",\"amounts\":[]}": {
+   "answers": {
+    "kind": {
+     "value": "story",
+     "sure": 0.9786102279458245
+    },
+    "cause": {
+     "value": "willing_payment",
+     "sure": 0.9752243509438164
+    },
+    "outcome": {
+     "value": "other",
+     "sure": 0.9802796275147888
+    },
+    "reason": 0.009367331194775357,
+    "compensation": 0.0066785622447341625,
+    "asksForMoney": 0.007014531738580522
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 802
+   }
+  },
+  "{\"op\":\"read\",\"text\":\"NCRP: Rs 4,000.00 linked to your complaint [number hidden] has been put on hold. Visit the Money Restoration Module to apply.\",\"amounts\":[4000]}": {
+   "answers": {
+    "kind": {
+     "value": "hold_notice",
+     "sure": 0.9472921222838994
+    },
+    "cause": {
+     "value": "other",
+     "sure": 0.9785323954809578
+    },
+    "outcome": {
+     "value": "other",
+     "sure": 0.5253161060360274
+    },
+    "reason": 0.012664123439600461,
+    "compensation": 0.1413490023271412,
+    "asksForMoney": 0.020535382485528293
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 811
+   }
+  },
+  "{\"op\":\"step\",\"state\":{\"amount_known\":true,\"date_known\":true,\"cause\":\"willing_payment\",\"cause_confirmed\":true,\"reports_known\":true,\"money_on_hold\":true,\"held_request_ready\":false,\"bank_reply\":\"none\",\"bank_reply_checked\":false,\"plan_up_to_date\":false},\"options\":[\"open_held_route\",\"make_plan\"]}": {
+   "answers": {
+    "value": "open_held_route",
+    "sure": 0.8643343940528423
+   },
+   "usage": {
+    "model": "gemini-decision-2",
+    "tokens": 200
+   }
+  }
+ }
+}
