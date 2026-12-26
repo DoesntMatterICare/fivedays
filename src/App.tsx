@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { add, answer, beforeReply, KINDS, moveTo, newCase, onNewRules, receive, type Brain, type Case } from './engine/agent.ts'
 import { addDays, type Route } from './engine/rules.ts'
 import { day, money, type Letter } from './engine/letters.ts'
@@ -18,7 +18,6 @@ export function App() {
   const [mode, setMode] = useState<Mode>({ brain: live, label: 'Live AI' })
   const [busy, setBusy] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const [caption, setCaption] = useState('')
   const [trouble, setTrouble] = useState('')
   const runId = useRef(0)
   const latest = useRef<Case | null>(null)
@@ -49,7 +48,7 @@ export function App() {
     const n = await answer(latest.current, value, brain, (x) => { if (id === runId.current) put(x) })
     if (id === runId.current) { put(n); setBusy(false) }
   }
-  const reset = () => { runId.current++; latest.current = null; setC(null); setThread([]); setBusy(false); setPlaying(false); setTrouble(''); setCaption(''); scrollTo(0, 0) }
+  const reset = () => { runId.current++; latest.current = null; setC(null); setThread([]); setBusy(false); setPlaying(false); setTrouble(''); scrollTo(0, 0) }
 
   async function play(sample: Sample, brain: Brain, upTo = sample.messages.length, pace = 2000) {
     reset()
@@ -58,7 +57,6 @@ export function App() {
     put(newCase(sample.start)); setPlaying(true)
     try {
       for (const [i, m] of sample.messages.slice(0, upTo).entries()) {
-        setCaption(`${day(m.today).replace(/ \d{4}$/, '')}: ${m.caption}`)
         if (i) await wait(calm() ? 400 : pace)
         if (id !== runId.current) return
         await send(m.text, m.from, m.today, brain, id)
@@ -71,7 +69,7 @@ export function App() {
           await reply(a, brain, id)
         }
       }
-    } catch { /* the screen already shows what to do */ } finally { if (id === runId.current) { setPlaying(false); setCaption('') } }
+    } catch { /* the screen already shows what to do */ } finally { if (id === runId.current) setPlaying(false) }
   }
   // From here on the AI is called for real, so the log says where the recording ends.
   const goLive = (wasRecorded = mode.brain === recorded) => {
@@ -85,10 +83,10 @@ export function App() {
     <>
       <header className="top"><div className="wrap">
         <button className="logo" onClick={reset} aria-label="FiveDays, back to start"><b>5</b> FiveDays</button>
-        <span className="free">Official recovery is free. We never ask for money, an OTP or a PIN.</span>
+        <span className="free"><span className="long">Official recovery is free. </span>We never ask for money, an OTP or a PIN.</span>
       </div></header>
       {!c ? <Start onWatch={() => play(ASHA, recording ? recorded : live)} onBank={beTheBank} onMeena={() => play(MEENA, recording ? recorded : live)} onPaste={paste} />
-        : <CaseView {...{ c, thread, mode, busy, playing, caption, trouble, reset }} onAnswer={(v) => { if (!playing) goLive(); reply(v, playing ? mode.brain : live) }}
+        : <CaseView {...{ c, thread, mode, busy, playing, trouble, reset }} onAnswer={(v) => { if (!playing) goLive(); reply(v, playing ? mode.brain : live) }}
             onPaste={paste} onRestart={(b) => mode.sample && play(mode.sample, b)}
             onBank={(text) => { const id = runId.current; goLive(); send(text, 'bank', '2027-01-20', live, id).catch(() => {}) }}
             onSilence={async () => { goLive(); const id = runId.current, now = beforeReply(latest.current!); setThread((t) => t.filter((x) => x.from !== 'bank')); setBusy(true); const n = await moveTo(now, addDays(now.plan!.bankDecisionBy!, 1), live, put); if (id === runId.current) { put(n); setBusy(false) } }} />}
@@ -100,86 +98,105 @@ export function App() {
   )
 }
 
+const EXAMPLES = [
+  { label: "A bank's rejection", text: 'Dear Customer, we have examined your complaint for Rs 35,000. The payment was authenticated with your PIN, so your claim is rejected.' },
+  { label: 'A story in Hinglish', text: 'Mera 45000 chala gaya. KYC ke naam pe call aaya tha aur maine OTP bata diya.' },
+  { label: 'A fake refund call', text: 'Sir, I am calling from RBI. Your refund of Rs 50,000 is approved. Pay Rs 999 to release it today.' },
+]
+const MHA = 'https://cdnbbsr.s3waas.gov.in/s3ec05e250c59336b505ed411d455abaa3/uploads/2026/06/2026061818.pdf'
+
 function Start({ onWatch, onBank, onMeena, onPaste }: { onWatch(): void; onBank(): void; onMeena(): void; onPaste(t: string): void }) {
   return (
-    <main className="wrap start">
-      <section className="hero"><div className="pitch">
-        <h1>The bank said no.<br /><em>Is that the end?</em></h1>
-        <p className="lead">If you lost money to fraud, FiveDays checks the bank's reply against RBI's rules and shows what you may still get back.</p>
-        <div className="row">
-          <button className="btn main" onClick={onWatch}>Watch Asha's case <small>15 seconds</small></button>
-          <button className="btn" onClick={onBank}>You be the bank</button>
+    <main>
+      <section className="hero"><div className="wrap">
+        <div className="pitch">
+          <h1>The bank said no. <em>Is that the end?</em></h1>
+          <p className="lead">FiveDays is an AI agent for fraud victims in India. It checks the bank's reply against RBI's rules and shows what you may still get back.</p>
+          <div className="row">
+            <button className="btn gold" onClick={onWatch}>Watch Asha's case <small>15 seconds</small></button>
+            <button className="btn ghost" onClick={onBank}>You be the bank</button>
+          </div>
+          <p className="aside">Asha is made up. Her case is set in January 2027, when RBI's new rules begin. <button className="sample" onClick={onMeena}>See Meena's case, which works today</button></p>
         </div>
-        <p className="quiet">Asha is made up. Her case is set in January 2027, when RBI's new rules begin.</p>
-      </div>
         <figure className="proof" aria-label="Example: the bank rejected a claim for ₹20,000. Its reply came in time and gave a reason, but did not mention compensation. Asha may still get up to ₹18,200.">
-          <div className="paper" aria-hidden><small>DemoBank</small><p>As the OTP was shared by you, your claim is <b>rejected</b>.</p>
-            <ul><li><i>✓</i>Replied in time</li><li><i>✓</i>Gave a reason</li><li className="miss"><i>✗</i>Compensation not mentioned</li></ul></div>
+          <div className="sheet" aria-hidden><Head name="DemoBank" date="20 January 2027" /><p>As the OTP was shared by you, your claim for ₹20,000 is rejected.</p><span className="stamp">Rejected</span>
+            <ul className="found"><li><i>✓</i>Replied in time</li><li><i>✓</i>Gave a reason</li><li className="miss"><i>✗</i>Compensation not mentioned</li></ul></div>
           <div className="stub" aria-hidden><span>She may still get up to</span><b>₹18,200</b></div>
         </figure>
+      </div></section>
+      <section className="stat wrap">
+        <h2>The money gets stopped. It rarely comes back.</h2>
+        <div className="scale" aria-hidden><i /></div>
+        <p className="ends"><b>₹167 crore returned to victims</b><span>₹7,647 crore stopped before criminals got it</span></p>
+        <p className="quiet">India's fraud reporting system, April 2021 to November 2025. The bar is to scale. <a href={MHA} target="_blank" rel="noreferrer">Home Ministry, section 2</a></p>
       </section>
-      <section className="card">
-        <h2>Try your own message</h2>
-        <Paste onPaste={onPaste} label="Paste a bank SMS, a hold message or the bank's reply" button="Check this message" />
-        <p className="quiet">Demo version, for adults 18+. Use made-up messages, not real bank details.</p>
-      </section>
-      <button className="sample" onClick={onMeena}><span><b>Meena's case works under today's rules</b>She paid a fake online shop. Part of her money is on hold.</span><i aria-hidden>→</i></button>
+      <section className="try"><div className="wrap">
+        <div><h2>Try your own message</h2><p>Paste a bank SMS, a message about money on hold, or the bank's reply. The agent works out the rest.</p>
+          <p className="quiet">Demo for adults 18+. Use made-up messages, not real bank details.</p></div>
+        <Paste onPaste={onPaste} label="Your message" button="Check this message" examples={EXAMPLES} />
+      </div></section>
     </main>
   )
 }
+const Head = ({ name, date }: { name: string; date: string }) => <p className="lh"><b>{name}</b><span>{date}</span></p>
 
-function Paste({ onPaste, label, button, disabled, rows = 4 }: { onPaste(t: string): void; label: string; button: string; disabled?: boolean; rows?: number }) {
-  const [text, setText] = useState('')
+function Paste({ onPaste, label, button, disabled, rows = 4, examples }: { onPaste(t: string): void; label: string; button: string; disabled?: boolean; rows?: number; examples?: { label: string; text: string }[] }) {
+  const [text, setText] = useState(''), [empty, setEmpty] = useState(false), box = useRef<HTMLTextAreaElement>(null), id = useId()
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onPaste(text.trim()); setText('') } }}>
-      <label>{label}<textarea rows={rows} maxLength={1500} value={text} onChange={(e) => setText(e.target.value)} /></label>
-      <button className="btn main" disabled={disabled || !text.trim()}>{button}</button>
+    <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onPaste(text.trim()); setText('') } else { setEmpty(true); box.current?.focus() } }}>
+      <label htmlFor={id}>{label}</label>
+      <textarea id={id} ref={box} rows={rows} maxLength={1500} value={text} aria-invalid={empty} aria-describedby={empty ? `${id}e` : undefined} onChange={(e) => { setText(e.target.value); setEmpty(false) }} />
+      {empty && <p className="error" id={`${id}e`} role="alert">Paste or type a message first.</p>}
+      {examples && <div className="chips"><span className="quiet">Or tap an example:</span>{examples.map((x) => <button type="button" key={x.label} className="chip" onClick={() => { setText(x.text); setEmpty(false) }}>{x.label}</button>)}</div>}
+      <button className="btn main" disabled={disabled}>{button}</button>
     </form>
   )
 }
 
 const KIND_FROM: Record<string, From> = { bank_alert: 'sms', story: 'you', hold_notice: 'hold', bank_reply: 'bank' }
-type CaseProps = { c: Case; thread: Item[]; mode: Mode; busy: boolean; playing: boolean; caption: string; trouble: string; reset(): void; onAnswer(v: string): void; onPaste(t: string): void; onRestart(b: Brain): void; onBank(t: string): void; onSilence(): void }
-function CaseView({ c, thread, mode, busy, playing, caption, trouble, reset, onAnswer, onPaste, onRestart, onBank, onSilence }: CaseProps) {
+type CaseProps = { c: Case; thread: Item[]; mode: Mode; busy: boolean; playing: boolean; trouble: string; reset(): void; onAnswer(v: string): void; onPaste(t: string): void; onRestart(b: Brain): void; onBank(t: string): void; onSilence(): void }
+function CaseView({ c, thread, mode, busy, playing, trouble, reset, onAnswer, onPaste, onRestart, onBank, onSilence }: CaseProps) {
   const shown = thread.at(-1), asha = mode.sample?.id === 'asha', replied = thread.some((t) => t.from === 'bank')
   // A pasted message gets its label from what the AI found it to be.
   const last = shown && !mode.sample && c.lastKind && !c.pendingText ? { ...shown, from: KIND_FROM[c.lastKind] ?? shown.from } : shown
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => { title.current?.focus({ preventScroll: true }) }, [])
+  // During a sample, show which answer is picked. "How did it happen?" is answered by the next message instead.
+  const picked = c.question && c.question.id !== 'cause' ? c.question.options?.find((o) => o.id === mode.sample?.replies[c.question!.id])?.label : undefined
   const canBeBank = asha && !playing && !busy && Boolean(c.plan) && !c.question
   return (
-    <main className="wrap case">
-      <h1 className="sr" ref={title} tabIndex={-1}>{mode.sample ? `${mode.sample.name}'s case` : 'Your case'}</h1>
-      <div className="bar" role="status">
-        <span className={`tag ${mode.label === 'Live AI' && !trouble ? 'live' : ''}`}>{trouble ? 'Without AI' : mode.label}</span>
-        {(mode.sample?.simulated || c.testDate) && <span className="tag sim">Simulated: {day(c.facts.today)}</span>}
-        <span className="cap">{caption || (busy ? 'Working…' : '')}</span>
-        {mode.sample && !playing && <button className="link" onClick={() => onRestart(live)}>Run it live</button>}
-        <button className="link" onClick={reset}>Start over</button>
+    <main className="wrap case" aria-busy={busy || playing}>
+      <div className="head">
+        <h1 ref={title} tabIndex={-1}>{mode.sample ? `${mode.sample.name}'s case` : 'Your case'}</h1>
+        <p className="tags"><span className={`tag ${mode.label === 'Live AI' && !trouble ? 'live' : ''}`}>{trouble ? 'Without AI' : mode.label}</span>
+          {(mode.sample?.simulated || c.testDate) && <span className="tag sim">Simulated: {day(c.facts.today)}</span>}</p>
+        <div className="acts">{mode.sample && !playing && <button className="link" onClick={() => onRestart(live)}>Run it live</button>}
+          <button className="link" onClick={reset}>Start over</button></div>
       </div>
+      {mode.sample && <Timeline sample={mode.sample} thread={thread} playing={playing} late={Boolean(c.plan?.bankIsLate)} />}
       <div className="cols">
+        <Log c={c} busy={busy} name={mode.sample?.name} />
         <div className="left">
           {trouble && <p className="notice" role="alert">{trouble}</p>}
           {c.warning && <section className="card stop" role="alert"><h2>Stop. Don't pay.</h2><p>{c.warning}</p></section>}
           {c.closed && <section className="card good"><h2>The bank is paying it back</h2><p>Check that the full {money(c.facts.lost ?? 0)} reaches your account. Keep the reply until it does.{c.facts.held ? ' You don’t need to ask for the money on hold as well.' : ''}</p></section>}
           {c.question && !playing && <Ask c={c} onAnswer={onAnswer} busy={busy} />}
-          {c.question && playing && <section className="card ask"><h2>{c.question.text}</h2></section>}
+          {c.question && playing && <section className="card ask"><h2>{c.question.text}</h2>{picked && <p className="picked"><b>{mode.sample!.name}</b>{picked}</p>}</section>}
           {c.plan?.bankIsLate && !c.closed && <section className="card late"><h2>The bank ran out of time</h2><p>It had to decide by {day(c.plan.bankDecisionBy!)}. You can now complain to the RBI Ombudsman, free of charge.</p></section>}
           {c.plan && !c.closed && <Result c={c} />}
           {last && !(c.plan && last.from !== 'bank') && <Message item={last} c={c} busy={busy} sample={Boolean(mode.sample)} />}
           {c.note && <p className="notice">{c.note}</p>}
           {!c.closed && !c.warning && c.letters.length > 0 && <Letters letters={ordered(c)} />}
-          {canBeBank && <section className="card bank">
+          {canBeBank && <section className="card desk"><div>
             <h2>{replied ? 'Now you be the bank' : 'You be the bank'}</h2>
             <p>Asha asked for her {money(20_000)} back. What do you say? The agent reads your reply live.</p>
             <div className="chips">{BANK_REPLIES.map((r) => <button key={r.label} className="chip" onClick={() => onBank(r.text)}>{r.label}</button>)}
-              <button className="chip" onClick={onSilence}>Never reply</button></div>
+              <button className="chip" onClick={onSilence}>Never reply</button></div></div>
             <Paste onPaste={onBank} label="Or write your own reply" button="Send to Asha" rows={3} />
           </section>}
           {!playing && !asha && !c.question && !c.closed && <section className="card"><h2>Got another message?</h2><Paste onPaste={onPaste} disabled={busy} label="Paste it here and the plan will update" button="Update my plan" rows={3} /></section>}
           {c.plan && !c.closed && <Routes c={c} />}
         </div>
-        <Log c={c} busy={busy} />
       </div>
     </main>
   )
@@ -218,7 +235,7 @@ function Result({ c }: { c: Case }) {
   return (
     <section className="result"><div>
       {rejected && <p className="said">The bank said <b>{money(c.facts.recovered ?? 0)}</b></p>}
-      {p.total > 0 ? <><p className="may">{rejected ? c.facts.recovered ? 'You may get up to this much more' : 'You may still get up to' : 'You may get back up to'}</p><p className="big"><span aria-hidden>{money(n)}</span><span className="sr" role="status">{money(p.total)}</span></p><p className="of">of the {money(lost)} you lost</p></>
+      {p.total > 0 ? <><p className="may">{rejected ? c.facts.recovered ? 'You may get up to this much more' : 'You may still get up to' : 'You may get back up to'}</p><p className="big" style={{ '--len': money(p.total).length } as CSSProperties}><span aria-hidden>{money(n)}</span><span className="sr" role="status">{money(p.total)}</span></p><p className="of">of the {money(lost)} you lost</p></>
         : <><p className="big small" role="status">No clear claim right now</p><p className="of">You lost {money(lost)}</p></>}
       </div>
       {!p.total && <ul className="whynot">{p.routes.map((r) => <li key={r.id}><b>{r.title}</b>{r.why}</li>)}<li><b>What can change this</b>If you get a message that money is on hold, paste it below.</li></ul>}
@@ -248,12 +265,31 @@ function Hindi({ c }: { c: Case }) {
   )
 }
 
-function Message({ item, c, busy, sample }: { item: Item; c: Case; busy: boolean; sample: boolean }) {
-  const checks = item.from === 'bank' ? c.checks : undefined
+function Timeline({ sample, thread, playing, late }: { sample: Sample; thread: Item[]; playing: boolean; late: boolean }) {
+  const mine = thread.filter((t) => t.from === 'bank').at(-1), short = (iso: string) => day(iso).replace(/ \d{4}$/, '')
+  const steps = sample.messages.map((m, i) => {
+    const last = m.from === 'bank' && i === sample.messages.length - 1
+    if (last && late) return { date: 'Day 46', text: 'The bank never replied', state: 'here' }
+    if (last && mine && mine.text !== m.text) return { date: short(m.today), text: 'You replied as the bank', state: 'here' }
+    if (last && !mine && !playing) return { date: short(m.today), text: 'You decide the reply', state: 'next' }
+    return { date: short(m.today), text: m.caption, state: i < thread.length - 1 ? 'done' : i === thread.length - 1 ? 'here' : 'next' }
+  })
+  const at = Math.max(0, steps.findLastIndex((x) => x.state === 'here'))
   return (
-    <section className={`card letter ${item.from}`}>
+    <div className="time">
+      <p className="step"><b>Step {at + 1} of {steps.length}</b> {steps[at].date}: {steps[at].text}</p>
+      <ol>{steps.map((x, i) => <li key={i} className={x.state} aria-current={x.state === 'here' ? 'step' : undefined}><b>{x.date}</b><span>{x.text}</span></li>)}</ol>
+    </div>
+  )
+}
+
+function Message({ item, c, busy, sample }: { item: Item; c: Case; busy: boolean; sample: boolean }) {
+  const checks = item.from === 'bank' ? c.checks : undefined, bank = item.from === 'bank'
+  return (
+    <section className={`msg ${item.from}`}>
       <h2>{item.from === 'you' && !sample ? 'Your message' : FROM_NAME[item.from]}</h2>
-      <blockquote>{item.text}</blockquote>
+      {bank ? <div className="sheet"><Head name={sample ? 'DemoBank' : 'Your bank'} date={day(c.facts.replyOn ?? item.today)} /><p>{item.text}</p>{c.reply?.outcome === 'rejected' && !c.facts.recovered && <span className="stamp" aria-hidden>Rejected</span>}</div>
+        : <p className="bubble">{item.text}</p>}
       {busy && !checks?.length && <p className="quiet">Reading…</p>}
       {checks && checks.length > 0 && <ul className="checks">{checks.map((x) => <li key={x.id} className={x.ok === null ? 'unsure' : x.ok ? 'yes' : 'no'}>
         <b aria-hidden>{x.ok === null ? '?' : x.ok ? '✓' : '✗'}</b><span>{x.label}</span><a href={x.source.url} target="_blank" rel="noreferrer">{x.source.label.replace('RBI rule ', '')}<span className="sr"> (RBI rule)</span></a></li>)}</ul>}
@@ -275,11 +311,28 @@ function Letters({ letters }: { letters: Letter[] }) {
       <h2>Do this next</h2>
       {letters.map((l, i) => <details key={l.id} className={`card doc ${i ? '' : 'first'}`} open={open === l.id}>
         <summary onClick={(e) => { e.preventDefault(); setOpen(open === l.id ? '' : l.id) }}><b>{l.title}</b><small>{l.hint}</small></summary>
-        <pre>{l.body}</pre>
-        <div className="row"><button className="btn main" onClick={() => copy(l)}>{copied === l.id ? 'Copied' : l.id === 'held' ? 'Copy the steps' : 'Copy the letter'}</button>
-          {l.link && <a className="btn" href={l.link.url} target="_blank" rel="noreferrer">{l.link.label}</a>}</div>
+        <div className="row">
+          {l.id === 'held' && l.link && <a className="btn main" href={l.link.url} target="_blank" rel="noreferrer">{l.link.label}</a>}
+          <button className={`btn ${l.id === 'held' ? '' : 'main'}`} onClick={() => copy(l)}><span aria-live="polite">{copied === l.id ? 'Copied' : l.id === 'held' ? 'Copy the steps' : 'Copy the letter'}</span></button>
+          {l.id !== 'held' && l.link && <a className="btn" href={l.link.url} target="_blank" rel="noreferrer">{l.link.label}</a>}
+          {!l.link && <a className="btn" href={mail(l)}>Open in email</a>}
+        </div>
+        <LetterText body={l.body} long={l.id !== 'held'} />
       </details>)}
     </section>
+  )
+}
+
+const mail = (l: Letter) => { const [subject, ...rest] = l.body.split('\n'); return `mailto:?subject=${encodeURIComponent(subject.replace(/^Subject: /, ''))}&body=${encodeURIComponent(rest.join('\n').trim())}` }
+/** Parts the user must fill in are marked, and long letters start folded. */
+function LetterText({ body, long }: { body: string; long: boolean }) {
+  const [full, setFull] = useState(!long), gaps = /\[[^\]]+\]/.test(body)
+  return (
+    <div className="text">
+      {gaps && <p className="quiet">Fill in the <mark>marked parts</mark> before you send it.</p>}
+      <div className={`body ${full ? '' : 'fold'}`}>{body.split(/(\[[^\]]+\])/).map((x, i) => (i % 2 ? <mark key={i}>{x}</mark> : x))}</div>
+      {long && <button className="link" aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Show less' : 'Read the whole letter'}</button>}
+    </div>
   )
 }
 
@@ -304,13 +357,19 @@ function RuleCheck() {
   return <p className="rule">{state === 'yes' ? "✓ Just checked: these words are still on RBI's website." : state === 'no' ? "Couldn't check RBI's website now. We last read this rule on 26 December 2026." : <button className="link" onClick={go} disabled={state === 'busy'}>{state === 'busy' ? 'Opening RBI’s website…' : "Check this rule on RBI's website now"}</button>}</p>
 }
 
-function Log({ c, busy }: { c: Case; busy: boolean }) {
-  const end = useRef<HTMLOListElement>(null)
-  useEffect(() => { end.current?.scrollTo({ top: end.current.scrollHeight }) }, [c.log.length])
+function Log({ c, busy, name }: { c: Case; busy: boolean; name?: string }) {
+  const end = useRef<HTMLOListElement>(null), [open, setOpen] = useState(false)
+  useEffect(() => { end.current?.scrollTo({ top: end.current.scrollHeight }) }, [c.log.length, open])
+  const who = (w: string) => (w === 'You' && name ? name : w)
+  const doing = c.pendingText && !c.question ? 'Reading the message' : 'Choosing the next step'
+  const now = busy ? { who: 'AI', text: `${doing}…`, sure: undefined } : c.log.at(-1)
   return (
-    <aside className="log"><h2>What the agent did</h2>
-      <p className="quiet">The AI reads and decides what to do next. Code works out every date and amount.</p>
-      <ol ref={end}>{c.log.map((l, i) => <li key={i} className={l.who}><b>{l.who}</b><span>{l.text}{l.sure !== undefined && <small>{Math.round(l.sure * 100)}% sure</small>}</span></li>)}{busy && <li className="AI"><b>AI</b><span>Thinking…</span></li>}</ol>
+    <aside className={`log ${open ? 'open' : ''}`}>
+      <p className="sr" role="status">{now?.text}</p>
+      {now && <button className={`now ${now.who}`} aria-expanded={open} aria-controls="steps" onClick={() => setOpen(!open)}><b>{who(now.who)}</b><span>{now.text}</span><i>{open ? 'Hide steps' : 'All steps'}</i></button>}
+      <div className="full" id="steps"><h2>What the agent did</h2>
+        <p className="quiet">The AI reads and decides what to do next. Code works out every date and amount.</p>
+        <ol ref={end}>{c.log.map((l, i) => <li key={i} className={l.who}><b>{who(l.who)}</b><span>{l.text}{l.sure !== undefined && <small>{Math.round(l.sure * 100)}% sure</small>}</span></li>)}{busy && <li className="AI"><b>AI</b><span>{doing}…</span></li>}</ol></div>
     </aside>
   )
 }
