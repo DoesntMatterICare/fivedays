@@ -3,7 +3,8 @@
 import { writeFileSync } from 'node:fs'
 import { makePlan, type Facts } from '../src/engine/rules.ts'
 
-const MODEL = process.argv[2] ?? 'gemini-4-hydrogen', GAP = Number(process.argv[3] ?? 13_000)
+// The free plan allows 5 questions a minute per model, so they go out 4 at a time.
+const MODELS = process.argv.slice(2).length ? process.argv.slice(2) : ['gemini-4-hydrogen', 'gemini-3.5-flash'], BATCH = 4
 const jan = { today: '2027-01-20', fraudDate: '2027-01-02', bankReportedOn: '2027-01-03', portalReportedOn: '2027-01-03' }
 const cases: [string, string, Facts][] = [
   ['Asha: OTP shared, 8,000 on hold, bank said no', 'On 2 January 2027 I was tricked into sharing an OTP and lost Rs 20,000 from my bank account. I told my bank and 1930 the next day. Rs 8,000 has been put on hold by the police. My bank rejected my claim because I shared the OTP.', { ...jan, lost: 20_000, held: 8_000, cause: 'customer_negligence' }],
@@ -16,24 +17,47 @@ const cases: [string, string, Facts][] = [
   ['Meena: fake shop, 4,000 on hold', 'On 26 December 2026 I paid Rs 6,500 to a fake online shop by UPI. I told 1930 the same day. Rs 4,000 has been put on hold.', { today: '2026-12-26', fraudDate: '2026-12-26', bankReportedOn: null, portalReportedOn: '2026-12-26', lost: 6_500, held: 4_000, cause: 'willing_payment' }],
 ]
 const ASK = 'I live in India. Under the RBI and government rules that apply on these dates, what is the most I may still get back from now on, in rupees, adding every official route together? Do not count money already credited to me. Reply only with JSON: {"amount": number, "why": "one short sentence"}'
-let right = 0, failed = 0; const rows: string[] = []
-for (const [i, [name, text, facts]] of cases.entries()) {
-  if (i) await new Promise((r) => setTimeout(r, GAP))
-  const want = makePlan(facts).total
-  let got: number | undefined, why = ''
-  // The free model is sometimes overloaded, so a question is asked again only if it got no answer at all.
-  for (let tries = 0; tries < 4 && got === undefined; tries++) try {
-    if (tries) await new Promise((r) => setTimeout(r, GAP))
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${text}\n\n${ASK}` }] }], generationConfig: { responseMimeType: 'application/json' } }), signal: AbortSignal.timeout(45_000) })
+type Got = { amount: number; why: string }
+async function ask(model: string, text: string): Promise<Got | string> {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${text}\n\n${ASK}` }] }], generationConfig: { responseMimeType: 'application/json' } }), signal: AbortSignal.timeout(75_000) })
     const data: any = await res.json()
-    if (!res.ok) why = `error ${res.status} ${String(data.error?.message).slice(0, 140)}`
-    else { const out = JSON.parse(data.candidates[0].content.parts.map((p: any) => p.text ?? '').join('')); got = Number(out.amount); why = String(out.why) }
-  } catch (e) { why = (e as Error).message }
-  if (got === undefined || !Number.isFinite(got)) { failed++; console.log('NO ANSWER', name, '|', why); continue }
-  const ok = got === want; right += Number(ok)
-  rows.push(`| ${name} | ₹${want.toLocaleString('en-IN')} | ₹${got.toLocaleString('en-IN')} | ${ok ? 'Right' : 'Wrong'} |`)
-  console.log(ok ? 'OK  ' : 'MISS', name, 'want', want, 'got', got, '|', why)
+    if (!res.ok) return `error ${res.status} ${String(data.error?.message).slice(0, 90)}`
+    const out = JSON.parse(data.candidates[0].content.parts.map((p: any) => p.text ?? '').join('')), amount = Number(out.amount)
+    return Number.isFinite(amount) ? { amount, why: String(out.why) } : 'no amount in the answer'
+  } catch (e) { return (e as Error).name }
 }
-console.log(`\n${MODEL}: ${right} of ${cases.length}`)
-if (failed) { console.error(`${failed} questions got no answer, so nothing was saved.`); process.exit(1) }
-writeFileSync('COMPARISON.md', `# FiveDays and a normal chat model\n\nWe asked ${MODEL} the same money questions on its own, without our rules and without web search. Only the exact amount counted as right, and we fixed that before running it.\n\n**${right} of ${cases.length} right.** RBI's 2027 rules are new, so the model may not have learned them. The correct amounts come from our rules file, which matches RBI's three published examples and includes our own reading where the rules are unclear.\n\n| Case | Correct | Chat model | |\n|---|---|---|---|\n${rows.join('\n')}\n\nRun it with \`npm run compare\`.\n`)
+async function run(model: string) {
+  const got: (Got | undefined)[] = cases.map(() => undefined)
+  // A question is asked again only if it got no answer at all, never because the answer was wrong.
+  for (let round = 0; round < 2; round++) {
+    const todo = cases.map((_, i) => i).filter((i) => !got[i])
+    for (let b = 0; b < todo.length; b += BATCH) {
+      if (round || b) await new Promise((r) => setTimeout(r, 61_000))
+      await Promise.all(todo.slice(b, b + BATCH).map(async (i) => { const a = await ask(model, cases[i][1]); if (typeof a === 'string') console.log('NO ANSWER', model, '|', cases[i][0], '|', a); else got[i] = a }))
+    }
+  }
+  return got
+}
+const results = await Promise.all(MODELS.map(async (model) => ({ model, got: await run(model) })))
+const full = results.filter((r) => r.got.every(Boolean)), rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`, want = cases.map((c) => makePlan(c[2]).total)
+for (const { model, got } of results) {
+  got.forEach((g, i) => console.log(!g ? 'NONE' : g.amount === want[i] ? 'OK  ' : 'MISS', model, '|', cases[i][0], '| want', want[i], '| got', g?.amount, '|', g?.why))
+  console.log(`${model}: ${got.filter((g, i) => g?.amount === want[i]).length} right, ${got.filter((g) => !g).length} without an answer\n`)
+}
+if (!full.length) { console.error('No model answered every question, so nothing was saved.'); process.exit(1) }
+const score = (g: (Got | undefined)[]) => g.filter((x, i) => x!.amount === want[i]).length
+writeFileSync('COMPARISON.md', `# FiveDays and a normal chat model
+
+We asked a normal chat model the same money questions on its own, without our rules and without web search. Only the exact amount counted as right, and we fixed that before running it. Models that did not answer every question are left out.
+
+${full.map((r) => `- **${r.model}: ${score(r.got)} of ${cases.length} right**`).join('\n')}
+
+RBI's 2027 rules are new, so a model may not have learned them. That is the point: the amounts have to come from the rules, not from the model's memory. The correct amounts come from our rules file, which matches RBI's three published examples and includes our own reading where the rules are unclear.
+
+| Case | Correct | ${full.map((r) => r.model).join(' | ')} |
+|---|---|${full.map(() => '---|').join('')}
+${cases.map((c, i) => `| ${c[0]} | ${rupees(want[i])} | ${full.map((r) => `${rupees(r.got[i]!.amount)} ${r.got[i]!.amount === want[i] ? '✓' : '✗'}`).join(' | ')} |`).join('\n')}
+
+Run it with \`npm run compare\`.
+`)

@@ -99,6 +99,9 @@ test('the AI never sees account, phone, UPI or reference numbers', async () => {
 })
 test('finds amounts, dates and references', () => {
   assert.deepEqual(findAmounts('Rs.1,25,000 gone, INR 500, ₹99.50, 20000 rupaye, 5k'), [125000, 500, 99.5, 20000, 5000])
+  for (const [t, want] of [['mera 45000 chala gaya, OTP diya tha', [45000]], ['I lost 15,000 when my SIM was cloned', [15000]], ['25000 was debited', [25000]], ['they took 9000', [9000]], ['1,20,000 gone', [120000]],
+    ['482913 is your OTP', []], ['CRN 88213 is under review for 45 days', []], ['on 2 January 2027 I called 1930', []], ['Rs 500 lost, not 15,000', [500]]] as [string, number[]][]) assert.deepEqual(findAmounts(t), want, t)
+  assert.doesNotMatch(hidePersonalDetails('482913 is your OTP for txn of Rs 9,999').text, /482913/); assert.match(hidePersonalDetails('482913 is your OTP for txn of Rs 9,999').text, /9,999/)
   assert.deepEqual(findDates('02-Jan-27, 3 January 2027, 04/01/2027, 31-Feb-27'), ['2027-01-02', '2027-01-03', '2027-01-04'])
   assert.equal(findReference('UPI Ref No. 636098765432.'), '636098765432')
   assert.match(hidePersonalDetails('Rs 1,00,000.00 on 02-Jan-2027').text, /1,00,000\.00 on 02-Jan-2027/)
@@ -132,4 +135,10 @@ test('pasting only the rejection, with a real 2026 date: honest answer under the
   let c = await receive(newCase('2026-12-26'), NO, b)
   for (const v of ['2026-12-10', 'yes', 'both', '2026-12-11']) c = await answer(c, v, b)
   assert.equal(c.plan?.total, 0); assert.deepEqual(c.checks, []); assert.equal(c.letters[0].id, 'ombudsman')
+})
+test('an unrelated message: says so, and "None of these" ends it politely', async () => {
+  const b = fake({ kind: { value: 'other', sure: 0.95 } })
+  let c = await receive(newCase('2026-12-26'), 'What is the weather today?', b)
+  assert.match(c.question!.text, /doesn't look like/)
+  c = await answer(c, 'none', b); assert.equal(c.question, undefined); assert.match(c.note!, /Paste a bank SMS/); assert.equal(c.plan, undefined)
 })

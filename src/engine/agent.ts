@@ -132,7 +132,10 @@ export function understand(c: Case, raw: string, a: ReadAnswers, byUser = false)
   if (a.kind.value === 'scam_offer' || a.asksForMoney >= 0.8)
     return ai({ ...c, pendingText: undefined, warning: 'This looks like a second scam. Official recovery is free. Do not pay, and do not share any OTP or PIN.' }, 'This looks like someone trying to scam you again.', Math.max(a.asksForMoney, a.kind.value === 'scam_offer' ? a.kind.sure : 0))
   if (a.kind.sure < SURE || a.kind.value === 'other')
-    return ai({ ...c, question: { id: 'kind', text: "I'm not sure what this message is. Which is it?", why: "I'd rather ask than guess.", options: KINDS } }, `I can't tell what this message is, so I'm asking.`, a.kind.sure)
+{
+    const clear = a.kind.value === 'other' && a.kind.sure >= 0.8
+    return ai({ ...c, question: { id: 'kind', text: clear ? "This doesn't look like a fraud alert, a hold notice or a bank's decision. What is it?" : "I'm not sure what this message is. Which is it?", why: "I'd rather ask than guess.", options: [...KINDS, { id: 'none', label: 'None of these' }] } }, clear ? "This isn't a message I can use, so I'm asking." : "I can't tell what this message is, so I'm asking.", a.kind.sure)
+  }
   c = ai({ ...c, pendingText: undefined, lastKind: a.kind.value }, `This is ${kindName[a.kind.value]}.`, a.kind.sure)
 
   const cause = a.cause.value !== 'other' && a.cause.sure >= SURE ? (a.cause.value as Cause) : undefined
@@ -174,6 +177,7 @@ export async function answer(c: Case, value: string, brain: Brain, show: (c: Cas
   c = add({ ...c, question: undefined }, 'You', label)
   switch (q.id) {
     case 'kind': {
+      if (value === 'none') return { ...c, pendingText: undefined, note: "Nothing to check in that one. Paste a bank SMS, a hold message or the bank's reply." }
       const raw = c.pendingText ?? '', no = { value: 'other', sure: 0 }
       const outcome = /reject|declin|closed|not accept|refus/i.test(raw) ? 'rejected' : /credited|refund|revers/i.test(raw) ? 'paid' : 'needs_more'
       c = understand(c, raw, { kind: { value, sure: 1 }, cause: no, outcome: { value: outcome, sure: 1 }, reason: 0.5, compensation: /compensat/i.test(raw) ? 1 : 0, asksForMoney: 0 }, true)
