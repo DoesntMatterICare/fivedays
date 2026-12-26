@@ -218,9 +218,10 @@ function Result({ c }: { c: Case }) {
   return (
     <section className="result"><div>
       {rejected && <p className="said">The bank said <b>{money(c.facts.recovered ?? 0)}</b></p>}
-      {p.total > 0 ? <><p className="may">{rejected ? c.facts.recovered ? 'You may get up to this much more' : 'You may still get up to' : 'You may get back up to'}</p><p className="big"><span aria-hidden>{money(n)}</span><span className="sr" role="status">{money(p.total)}</span></p></> : <><p className="may">No route is open yet</p><p className="big small">Keep checking your 1930 complaint</p></>}
-      <p className="of">of the {money(lost)} you lost</p>
+      {p.total > 0 ? <><p className="may">{rejected ? c.facts.recovered ? 'You may get up to this much more' : 'You may still get up to' : 'You may get back up to'}</p><p className="big"><span aria-hidden>{money(n)}</span><span className="sr" role="status">{money(p.total)}</span></p><p className="of">of the {money(lost)} you lost</p></>
+        : <><p className="big small" role="status">No clear claim right now</p><p className="of">You lost {money(lost)}</p></>}
       </div>
+      {!p.total && <ul className="whynot">{p.routes.map((r) => <li key={r.id}><b>{r.title}</b>{r.why}</li>)}<li><b>What can change this</b>If you get a message that money is on hold, paste it below.</li></ul>}
       {parts.length > 0 && <div>
         <div className="split" aria-hidden>{parts.map((r) => <i key={r.id} className={r.id} style={{ flexGrow: r.amount }} />)}{p.total < lost && <i className="rest" style={{ flexGrow: lost - p.total }} />}</div>
         <ul className="parts">{parts.map((r) => <li key={r.id}><i className={r.id} /><b>{money(r.amount)}</b><span>{r.title}<small>{r.decidedBy}</small></span></li>)}</ul></div>}

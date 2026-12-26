@@ -6,6 +6,8 @@ Paste a bank SMS, a "money on hold" message or the bank's rejection. The agent r
 
 Built for the AI Agent Hackathon 2026 by Cosmicraft Labs.
 
+![Asha's case: the bank said ₹0, and she may still get up to ₹18,200](docs/asha.jpg)
+
 ## The problem
 
 Between April 2021 and November 2025, India's fraud reporting system stopped ₹7,647 crore from reaching criminals. Only ₹167 crore of that, about 2%, had been returned to victims ([Home Ministry procedure, section 2](https://cdnbbsr.s3waas.gov.in/s3ec05e250c59336b505ed411d455abaa3/uploads/2026/06/2026061818.pdf)).
